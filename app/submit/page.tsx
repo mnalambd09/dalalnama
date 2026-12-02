@@ -1,0 +1,7 @@
+import type { Metadata } from 'next';
+import { CircleAlert, ShieldCheck } from 'lucide-react';
+import { ComplaintForm } from '@/components/complaint-form';
+export const metadata: Metadata = { title: 'অভিজ্ঞতা জানান' };
+export default function SubmitPage() { return <main className="container" style={{ paddingTop: 48 }}><div style={{ maxWidth: 800, margin: '0 auto' }}><div className="eyebrow">আপনার কণ্ঠ গুরুত্বপূর্ণ</div><h1 className="section-title" style={{ fontSize: 39 }}>অভিজ্ঞতা শেয়ার করুন</h1><p className="muted" style={{ fontSize: 17, lineHeight: 1.7, marginTop: 0 }}>বিদেশে কাজ বা নিয়োগ নিয়ে আপনার নিজের অভিজ্ঞতা লিখুন। সুনির্দিষ্ট ও সম্মানজনক ভাষা অন্যদের সচেতন হতে সাহায্য করে।</p>
+  <div style={{ display: 'grid', gap: 11, margin: '22px 0' }}><div className="card" style={{ display: 'flex', gap: 12, padding: 15, alignItems: 'flex-start' }}><ShieldCheck color="#087e78" size={20} /><div><b>আপনার নম্বর জনসমক্ষে দেখানো হবে না</b><div className="muted" style={{ fontSize: 14 }}>শুধু আংশিক মাস্ক করা নম্বর প্রকাশিত হবে। ব্যক্তিগত যোগাযোগের আহ্বান দেওয়া হয় না।</div></div></div><div className="card" style={{ display: 'flex', gap: 12, padding: 15, alignItems: 'flex-start' }}><CircleAlert color="#c66a20" size={20} /><div><b>প্রতিটি জমা তথ্য যাচাইবিহীন</b><div className="muted" style={{ fontSize: 14 }}>জমা দেওয়ার আগে পরিচয়পত্র নম্বর, ঠিকানা, ছবি বা অন্যের ব্যক্তিগত তথ্য বাদ দিন।</div></div></div></div>
+  <ComplaintForm /></div></main>; }

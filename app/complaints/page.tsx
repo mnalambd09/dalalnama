@@ -1,0 +1,4 @@
+import type { Metadata } from 'next';
+import { ComplaintDirectory } from '@/components/complaint-directory';
+export const metadata: Metadata = { title: 'অভিজ্ঞতার ডিরেক্টরি' };
+export default async function ComplaintsPage({ searchParams }: { searchParams: Promise<{ q?: string; district?: string; upazila?: string; page?: string }> }) { const params = await searchParams; return <main className="container" style={{ paddingTop: 46 }}><div className="eyebrow">সম্প্রদায়ের জমা তথ্য</div><h1 className="section-title">অভিজ্ঞতার ডিরেক্টরি</h1><p className="muted" style={{ fontSize: 17 }}>সব তথ্য ব্যবহারকারীর জমা এবং যাচাইবিহীন। ব্যক্তিগত নম্বর মাস্ক করা থাকে; কেবল ঘোষিত ব্যবসায়িক নম্বর প্রকাশ পেতে পারে।</p><ComplaintDirectory initialQuery={params.q || ''} initialDistrict={params.district || ''} initialUpazila={params.upazila || ''} initialPage={Number(params.page || 1)} /></main>; }
