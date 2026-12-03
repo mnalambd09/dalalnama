@@ -1,7 +1,7 @@
 import { createHmac } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/supabase-admin';
-import { allowRequest } from '@/lib/rate-limit';
+import { allowRequest, rateLimitFailure } from '@/lib/rate-limit';
 import { reportSchema } from '@/lib/validation';
 import { readJsonRequest } from '@/lib/read-json';
 import { requesterIp } from '@/lib/requester-ip';
@@ -14,7 +14,8 @@ export async function POST(req: NextRequest) {
   const db = adminDb();
   if (!db) return NextResponse.json({ error: 'রিপোর্ট সেবা সেটআপ হয়নি' }, { status: 503 });
   const ip = requesterIp(req);
-  if (!await allowRequest(`report:${ip}`, 5)) return NextResponse.json({ error: 'পরে আবার চেষ্টা করুন' }, { status: 429 });
+  const rateFailure = rateLimitFailure(await allowRequest(`report:${ip}`, 5), 'অনেকবার রিপোর্ট করা হয়েছে। পরে আবার চেষ্টা করুন।', 3600);
+  if (rateFailure) return rateFailure;
   const table = parsed.data.contentType === 'complaint' ? 'complaints' : 'comments';
   const { data: target } = await db.from(table).select('id,status').eq('id', parsed.data.contentId).eq('status', 'published').is('deleted_at', null).maybeSingle();
   if (!target) return NextResponse.json({ error: 'এই কনটেন্ট পাওয়া যায়নি অথবা এটি আগে থেকেই সীমিত' }, { status: 404 });

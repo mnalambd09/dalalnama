@@ -2,20 +2,45 @@
 import { useEffect, useState } from 'react';
 import { Trash2, RotateCcw, ShieldAlert, Search } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
+import { arrayOf, fetchApiObject, isRecord } from '@/lib/client-api.mjs';
 
 type ContentRow = { id: string; name?: string; display_name?: string; body?: string; description?: string; status?: string; deleted_at?: string | null; phone_number?: string; district?: string; created_at?: string };
 type ReportRow = { id: string; content_id: string; content_type: 'complaint' | 'comment'; reason: string; details: string | null; created_at: string; content: ContentRow | null };
 type Data = { stats: { complaints: number; comments: number; reports: number }; reported: ReportRow[]; trash: ContentRow[]; complaints: ContentRow[]; comments: ContentRow[] };
+function isContentRow(value: unknown): value is ContentRow {
+  return isRecord(value) && typeof value.id === 'string';
+}
+function isReportRow(value: unknown): value is ReportRow {
+  if (!isRecord(value)) return false;
+  return typeof value.id === 'string' && typeof value.content_id === 'string'
+    && (value.content_type === 'complaint' || value.content_type === 'comment')
+    && typeof value.reason === 'string' && typeof value.created_at === 'string'
+    && (value.details === null || typeof value.details === 'string')
+    && (value.content === null || isContentRow(value.content));
+}
+function normalizeDashboard(value: Record<string, unknown>): Data {
+  const stats = isRecord(value.stats) ? value.stats : {};
+  const numberOrZero = (entry: unknown) => typeof entry === 'number' && Number.isFinite(entry) ? entry : 0;
+  return {
+    stats: { complaints: numberOrZero(stats.complaints), comments: numberOrZero(stats.comments), reports: numberOrZero(stats.reports) },
+    reported: arrayOf(value.reported, isReportRow),
+    trash: arrayOf(value.trash, isContentRow),
+    complaints: arrayOf(value.complaints, isContentRow),
+    comments: arrayOf(value.comments, isContentRow),
+  };
+}
 
 export function AdminDashboard() {
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState(''), [query, setQuery] = useState('');
   async function load(search = '') {
     const token = sessionStorage.getItem('dalalnama-admin-token');
     const suffix = search ? `?q=${encodeURIComponent(search)}` : '';
-    const r = await fetch(`/api/admin${suffix}`, { headers: { Authorization: `Bearer ${token || ''}` } });
-    const d = await r.json();
-    if (!r.ok) { setError(d.error || 'অ্যাক্সেস পাওয়া যায়নি'); return; }
-    setError(''); setData(d);
+    try {
+      const payload = await fetchApiObject(`/api/admin${suffix}`, { headers: { Authorization: `Bearer ${token || ''}` } });
+      setData(normalizeDashboard(payload)); setError('');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'ড্যাশবোর্ড লোড করা যায়নি।');
+    }
   }
   // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetching authenticated dashboard data after mount is intentional.
   useEffect(() => { void load(); }, []);
@@ -23,9 +48,10 @@ export function AdminDashboard() {
     const expected = kind === 'restore' ? 'RESTORE' : permanent ? 'PERMANENT' : 'DELETE';
     if (prompt(kind === 'restore' ? 'কনটেন্ট ফিরিয়ে আনতে RESTORE লিখুন' : permanent ? 'স্থায়ীভাবে মুছতে PERMANENT লিখুন' : 'কনটেন্ট মুছতে DELETE লিখুন') !== expected) return;
     const token = sessionStorage.getItem('dalalnama-admin-token');
-    const r = await fetch('/api/admin', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token || ''}` }, body: JSON.stringify({ action: kind, id, permanent }) });
-    const d = await r.json();
-    if (!r.ok) setError(d.error || 'পরিবর্তন করা যায়নি'); else await load(query);
+    try {
+      await fetchApiObject('/api/admin', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token || ''}` }, body: JSON.stringify({ action: kind, id, permanent }) });
+      await load(query);
+    } catch (error) { setError(error instanceof Error ? error.message : 'পরিবর্তন করা যায়নি'); }
   }
   async function signOut() {
     const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });

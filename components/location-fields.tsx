@@ -1,10 +1,23 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { arrayOf, fetchApiValue } from '@/lib/client-api.mjs';
 type Place = { name: string; en: string };
 type Division = Place & { districts: (Place & { upazilas: Place[] })[] };
+function isPlace(value: unknown): value is Place {
+  if (typeof value !== 'object' || value === null) return false;
+  const place = value as Record<string, unknown>;
+  return typeof place.name === 'string' && typeof place.en === 'string';
+}
+function isDivision(value: unknown): value is Division {
+  if (!isPlace(value)) return false;
+  const districts = (value as Record<string, unknown>).districts;
+  return Array.isArray(districts) && districts.every(district => isPlace(district)
+    && Array.isArray((district as Record<string, unknown>).upazilas)
+    && ((district as Record<string, unknown>).upazilas as unknown[]).every(isPlace));
+}
 export function LocationFields() {
   const [data, setData] = useState<Division[]>([]), [division, setDivision] = useState(''), [district, setDistrict] = useState(''), [upazila, setUpazila] = useState(''), [error, setError] = useState('');
-  useEffect(() => { fetch('/api/locations').then(async r => { if (!r.ok) throw new Error(); return r.json(); }).then(setData).catch(() => setError('অবস্থান তালিকা লোড হয়নি। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।')); }, []);
+  useEffect(() => { void fetchApiValue('/api/locations').then(value => { const places = arrayOf(value, isDivision); if (!Array.isArray(value) || places.length !== value.length) throw new Error('Invalid location data'); setData(places); }).catch(() => setError('অবস্থান তালিকা লোড হয়নি। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।')); }, []);
   const districts = data.find(d => d.name === division)?.districts ?? [];
   const upazilas = districts.find(d => d.name === district)?.upazilas ?? [];
   const selectStyle = { width: '100%' };

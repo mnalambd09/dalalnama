@@ -1,7 +1,7 @@
 import { createHmac } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/supabase-admin';
-import { allowRequest } from '@/lib/rate-limit';
+import { allowRequest, rateLimitFailure } from '@/lib/rate-limit';
 import { commentSchema } from '@/lib/validation';
 import { readJsonRequest } from '@/lib/read-json';
 import { requesterIp } from '@/lib/requester-ip';
@@ -11,7 +11,8 @@ export async function GET(req: NextRequest) {
   if (!id) return NextResponse.json({ items: [] });
   const db = adminDb();
   if (!db) return NextResponse.json({ items: [] });
-  if (!await allowRequest(`comment-read:${requesterIp(req)}`, 120, 600)) return NextResponse.json({ error: 'অনেকবার অনুরোধ করা হয়েছে' }, { status: 429 });
+  const rateFailure = rateLimitFailure(await allowRequest(`comment-read:${requesterIp(req)}`, 300, 600), 'অনেকবার অনুরোধ করা হয়েছে', 600);
+  if (rateFailure) return rateFailure;
   const { data: complaint } = await db.from('complaints').select('id').eq('id', id).eq('status', 'published').is('deleted_at', null).maybeSingle();
   if (!complaint) return NextResponse.json({ items: [] });
   const { data } = await db.from('comments').select('id,display_name,body,created_at').eq('complaint_id', id).is('deleted_at', null).eq('status', 'published').order('created_at', { ascending: false }).limit(100);
@@ -24,7 +25,8 @@ export async function POST(req: NextRequest) {
   const parsed = commentSchema.safeParse(parsedBody.value);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message || 'মন্তব্য যাচাই করা যায়নি' }, { status: 400 });
   const ip = requesterIp(req);
-  if (!await allowRequest(`comment:${ip}`, 5)) return NextResponse.json({ error: 'অনেকবার মন্তব্য করা হয়েছে অথবা সেবা কনফিগার হয়নি। পরে আবার চেষ্টা করুন।' }, { status: 429 });
+  const rateFailure = rateLimitFailure(await allowRequest(`comment:${ip}`, 5), 'অনেকবার মন্তব্য করা হয়েছে। পরে আবার চেষ্টা করুন।', 3600);
+  if (rateFailure) return rateFailure;
   const db = adminDb();
   if (!db) return NextResponse.json({ error: 'মন্তব্য সেবা সেটআপ হয়নি' }, { status: 503 });
   const { data: complaint } = await db.from('complaints').select('id').eq('id', parsed.data.complaintId).eq('status', 'published').is('deleted_at', null).maybeSingle();

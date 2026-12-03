@@ -25,13 +25,13 @@ Without Supabase credentials, the public pages show empty states. Submission and
 
 Deploy to Vercel and set all environment variables in the project settings. Apply the SQL migration before enabling submissions. Keep public Auth sign-up disabled. Only server routes can use the service-role secret; admin routes verify the Supabase user and the non-user-editable `app_metadata.role` claim on every request.
 
-Rate limits use an atomic PostgreSQL RPC so they work across serverless instances. Configure a cryptographically random `IP_HASH_SALT`; public writes fail closed if it is absent. The app hashes IPs and uses Vercel's platform-forwarded client IP header; outside Vercel, configure a trusted proxy that sets `x-vercel-forwarded-for` or requests share a conservative `unknown` rate-limit bucket. Comments publish immediately. Three distinct reporter hashes temporarily hide a complaint or comment; admins can restore or remove any content, and can permanently delete items from the trash.
+Rate limits use an atomic PostgreSQL RPC so they work across serverless instances. Configure a cryptographically random `IP_HASH_SALT` of at least 32 bytes; requests fail closed if it or the RPC is unavailable. Vercel deployments use its platform-forwarded client IP headers. Outside Vercel, configure `TRUSTED_CLIENT_IP_HEADER` only for a header supplied by a trusted proxy; otherwise requests share a conservative `unknown` bucket. Rate-limit configuration/RPC failures return 503, while actual quota exhaustion returns 429. Public read limits allow 600 requests per IP per 10 minutes; write limits remain low. Comments publish immediately. Three distinct reporter hashes temporarily hide a complaint or comment; admins can restore or remove any content, and can permanently delete items from the trash.
 
 ## Location data
 
 `lib/locations.ts` loads the bundled bilingual hierarchy in `data/locations` for repeatable, network-independent dropdowns. The upstream [open-admin-data](https://github.com/open-admin-data/bangladesh-administrative-divisions) snapshot is CC BY 4.0 and contains 8 divisions, 64 districts, and 495 upazilas. The [Bangladesh National Portal upazila directory](https://bangladesh.gov.bd/views/upazila-list/) lists 502; the seven portal-listed additions are documented with their district mappings in `data/locations/README.md`. The loader checks for exactly 8/64/502 records and fails instead of serving partial data.
 
-The project currently has no configured automated test script. Run `npm run lint`, `npm run typecheck`, and `npm run build` for the available checks.
+Run `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` for the available checks.
 
 ## Before public launch
 

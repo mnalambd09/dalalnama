@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/supabase-admin';
-import { allowRequest } from '@/lib/rate-limit';
+import { allowRequest, rateLimitFailure } from '@/lib/rate-limit';
 import { complaintSchema } from '@/lib/validation';
 import { maskPhone } from '@/lib/public-data';
 import { createHmac } from 'crypto';
@@ -9,7 +9,8 @@ import { requesterIp } from '@/lib/requester-ip';
 
 export async function GET(req: NextRequest) {
   const db = adminDb(); if (!db) return NextResponse.json({ items: [], total: 0, configured: false });
-  if (!await allowRequest(`search:${requesterIp(req)}`, 120, 600)) return NextResponse.json({ error: 'খোঁজার অনুরোধের সীমা পূর্ণ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।' }, { status: 429 });
+  const rateFailure = rateLimitFailure(await allowRequest(`search:${requesterIp(req)}`, 600, 600), 'খোঁজার অনুরোধের সীমা পূর্ণ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।', 600);
+  if (rateFailure) return rateFailure;
   const q = req.nextUrl.searchParams.get('q')?.trim().slice(0, 100) || '';
   const district = req.nextUrl.searchParams.get('district')?.trim().slice(0, 80) || '';
   const upazila = req.nextUrl.searchParams.get('upazila')?.trim().slice(0, 80) || '';
@@ -28,7 +29,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const db = adminDb(); if (!db) return NextResponse.json({ error: 'সাবমিশন সার্ভিস এখনো সেটআপ হয়নি।' }, { status: 503 });
   const ip = requesterIp(req);
-  if (!await allowRequest(`submit:${ip}`, 3)) return NextResponse.json({ error: 'অনেকবার জমা দেওয়ার চেষ্টা হয়েছে অথবা সেবা কনফিগার হয়নি। পরে আবার চেষ্টা করুন।' }, { status: 429 });
+  const rateFailure = rateLimitFailure(await allowRequest(`submit:${ip}`, 3), 'অনেকবার জমা দেওয়ার চেষ্টা হয়েছে। পরে আবার চেষ্টা করুন।', 3600);
+  if (rateFailure) return rateFailure;
   const body = await readJsonRequest(req, 32_768);
   if (!body.ok) return NextResponse.json({ error: body.tooLarge ? 'ফর্মের তথ্য অনেক বড়' : 'ফর্মের তথ্য সঠিক নয়' }, { status: body.tooLarge ? 413 : 400 });
   const parsed = complaintSchema.safeParse(body.value);

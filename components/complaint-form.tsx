@@ -2,12 +2,13 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { LocationFields } from './location-fields';
+import { fetchApiObject } from '@/lib/client-api.mjs';
 export function ComplaintForm() {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [ok, setOk] = useState(false);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true); setMessage('');
     const form = new FormData(e.currentTarget); const payload: Record<string, unknown> = Object.fromEntries(form.entries()); payload.consent = form.get('consent') === 'on'; payload.businessContactConsent = form.get('businessContactConsent') === 'on';
-    try { const response = await fetch('/api/complaints', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'তথ্য জমা হয়নি'); setOk(true); setMessage('আপনার তথ্য তাৎক্ষণিকভাবে প্রকাশিত হয়েছে এবং যাচাইবিহীন অভিযোগ হিসেবে চিহ্নিত।'); (e.target as HTMLFormElement).reset(); }
+    try { await fetchApiObject('/api/complaints', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); setOk(true); setMessage('আপনার তথ্য তাৎক্ষণিকভাবে প্রকাশিত হয়েছে এবং যাচাইবিহীন অভিযোগ হিসেবে চিহ্নিত।'); (e.target as HTMLFormElement).reset(); }
     catch (err) { setMessage(err instanceof Error ? err.message : 'আবার চেষ্টা করুন'); }
     finally { setBusy(false); }
   }
