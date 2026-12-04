@@ -3,9 +3,9 @@ import { adminDb } from '@/lib/supabase-admin';
 import { allowRequest, rateLimitFailure } from '@/lib/rate-limit';
 import { complaintSchema } from '@/lib/validation';
 import { maskPhone } from '@/lib/public-data';
-import { createHmac } from 'crypto';
 import { readJsonRequest } from '@/lib/read-json';
 import { requesterIp } from '@/lib/requester-ip';
+import { insertComplaint } from '@/lib/complaint-insert.mjs';
 
 export async function GET(req: NextRequest) {
   const db = adminDb(); if (!db) return NextResponse.json({ items: [], total: 0, configured: false });
@@ -40,9 +40,7 @@ export async function POST(req: NextRequest) {
   const selectedDivision = locationData?.find(d => d.name === parsed.data.division);
   const selectedDistrict = selectedDivision?.districts.find(d => d.name === parsed.data.district);
   if (!selectedDistrict || !selectedDistrict.upazilas.some(u => u.name === parsed.data.upazila)) return NextResponse.json({ error: 'বিভাগ, জেলা ও উপজেলা সঠিকভাবে মিলিয়ে নিন' }, { status: 400 });
-  const ipHash = process.env.IP_HASH_SALT ? createHmac('sha256', process.env.IP_HASH_SALT).update(ip).digest('hex') : null;
-  const phoneVisibility = parsed.data.businessContactConsent ? 'business' : 'private';
-  const { error } = await db.from('complaints').insert({ name: parsed.data.name, phone_number: parsed.data.phone, phone_visibility: phoneVisibility, business_contact_consent: parsed.data.businessContactConsent, division: parsed.data.division, district: parsed.data.district, upazila: parsed.data.upazila, description: parsed.data.description, status: 'published', verified: false, submitter_ip_hash: ipHash });
+  const { error } = await insertComplaint(db, parsed.data, ip, process.env.IP_HASH_SALT);
   if (error) return NextResponse.json({ error: 'তথ্য জমা করা যায়নি। পরে আবার চেষ্টা করুন।' }, { status: 500 });
   return NextResponse.json({ success: true }, { status: 201 });
 }

@@ -9,6 +9,13 @@ test("API consumer gets a typed error for 429 JSON responses", async () => {
   );
 });
 
+test("API consumer preserves the service-unavailable status without parsing secrets", async () => {
+  await assert.rejects(
+    readApiObject(new Response(JSON.stringify({ error: "Service unavailable", code: "RATE_LIMIT_UNAVAILABLE" }), { status: 503 })),
+    error => error instanceof ApiResponseError && error.status === 503 && error.message === "Service unavailable",
+  );
+});
+
 test("API consumer handles non-JSON and non-object responses without throwing JSON errors", async () => {
   await assert.rejects(
     readApiObject(new Response("<html>upstream error</html>", { status: 502 })),

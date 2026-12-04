@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Trash2, RotateCcw, ShieldAlert, Search } from 'lucide-react';
-import { createClient } from '@supabase/supabase-js';
 import { arrayOf, fetchApiObject, isRecord } from '@/lib/client-api.mjs';
+import { getSupabaseBrowserClient } from '@/lib/supabase-browser';
 
 type ContentRow = { id: string; name?: string; display_name?: string; body?: string; description?: string; status?: string; deleted_at?: string | null; phone_number?: string; district?: string; created_at?: string };
 type ReportRow = { id: string; content_id: string; content_type: 'complaint' | 'comment'; reason: string; details: string | null; created_at: string; content: ContentRow | null };
@@ -31,18 +31,26 @@ function normalizeDashboard(value: Record<string, unknown>): Data {
 }
 
 export function AdminDashboard() {
-  const [data, setData] = useState<Data | null>(null), [error, setError] = useState(''), [query, setQuery] = useState('');
+  const [data, setData] = useState<Data | null>(null), [error, setError] = useState(''), [query, setQuery] = useState(''), [ready, setReady] = useState(false);
   async function load(search = '') {
-    const token = sessionStorage.getItem('dalalnama-admin-token');
-    const suffix = search ? `?q=${encodeURIComponent(search)}` : '';
     try {
-      const payload = await fetchApiObject(`/api/admin${suffix}`, { headers: { Authorization: `Bearer ${token || ''}` } });
+      const client = getSupabaseBrowserClient();
+      const { data: { session }, error: sessionError } = await client.auth.getSession();
+      if (sessionError || !session) {
+        setData(null);
+        setError('');
+        return;
+      }
+      const suffix = search ? `?q=${encodeURIComponent(search)}` : '';
+      const payload = await fetchApiObject(`/api/admin${suffix}`, { headers: { Authorization: `Bearer ${session.access_token}` } });
       setData(normalizeDashboard(payload)); setError('');
     } catch (error) {
       setError(error instanceof Error ? error.message : 'ড্যাশবোর্ড লোড করা যায়নি।');
+    } finally {
+      setReady(true);
     }
   }
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetching authenticated dashboard data after mount is intentional.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- The dashboard needs a fresh authenticated GET after hydration.
   useEffect(() => { void load(); }, []);
   async function action(kind: 'delete' | 'restore', id: string, permanent = false) {
     const expected = kind === 'restore' ? 'RESTORE' : permanent ? 'PERMANENT' : 'DELETE';
@@ -54,11 +62,13 @@ export function AdminDashboard() {
     } catch (error) { setError(error instanceof Error ? error.message : 'পরিবর্তন করা যায়নি'); }
   }
   async function signOut() {
-    const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
-    await client.auth.signOut(); sessionStorage.removeItem('dalalnama-admin-token'); location.reload();
+    await getSupabaseBrowserClient().auth.signOut();
+    sessionStorage.removeItem('dalalnama-admin-token');
+    location.reload();
   }
   if (error && !data) return <div role="alert" className="card" style={{ padding: 25, color: '#a63f32' }}>{error}<p><button className="btn btn-secondary" onClick={signOut}>সাইন আউট</button></p></div>;
-  if (!data) return <div className="card" style={{ padding: 25 }}>ড্যাশবোর্ড লোড হচ্ছে…</div>;
+  if (!ready) return <div className="card" style={{ padding: 25 }}>ড্যাশবোর্ড লোড হচ্ছে…</div>;
+  if (!data) return null;
   const searchable = [...data.complaints.map(row => ({ ...row, kind: 'অভিযোগ' })), ...data.comments.map(row => ({ ...row, name: row.display_name, kind: 'মন্তব্য' }))];
   const matches = searchable.filter(row => `${row.name || ''} ${row.phone_number || ''} ${row.district || ''} ${row.body || ''}`.toLowerCase().includes(query.toLowerCase()));
   return <div>

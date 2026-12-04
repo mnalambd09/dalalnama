@@ -2,11 +2,37 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/supabase-admin';
 import { readJsonRequest } from '@/lib/read-json';
 import { z } from 'zod';
+import { isAdminUser } from '@/lib/admin-auth.mjs';
+function safeAuthErrorCode(error: unknown) {
+  if (!error || typeof error !== 'object' || !('code' in error)) return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? code : undefined;
+}
 async function authorize(req: NextRequest) {
-  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, ''); const db = adminDb(); if (!db || !token) return null;
-  const { data: { user } } = await db.auth.getUser(token);
-  const roles = user?.app_metadata?.roles;
-  return user && (user.app_metadata?.role === 'admin' || (Array.isArray(roles) && roles.includes('admin'))) ? { db, user } : null;
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
+  if (!token) return null;
+  try {
+    const db = adminDb();
+    if (!db) {
+      console.error('[admin-auth] rejected', { reason: 'server_configuration' });
+      return null;
+    }
+    const { data: { user }, error } = await db.auth.getUser(token);
+    if (error || !user) {
+      const code = safeAuthErrorCode(error);
+      console.warn('[admin-auth] rejected', code ? { reason: 'token_validation', code } : { reason: 'token_validation' });
+      return null;
+    }
+    if (!isAdminUser(user)) {
+      console.warn('[admin-auth] rejected', { reason: 'app_admin_role_missing' });
+      return null;
+    }
+    return { db, user };
+  } catch (error) {
+    const code = safeAuthErrorCode(error);
+    console.error('[admin-auth] rejected', code ? { reason: 'validation_exception', code } : { reason: 'validation_exception' });
+    return null;
+  }
 }
 export async function GET(req: NextRequest) {
   const auth = await authorize(req); if (!auth) return NextResponse.json({ error: 'অনুমোদিত অ্যাডমিন অ্যাক্সেস প্রয়োজন' }, { status: 401 });
